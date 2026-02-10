@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Washing Factory Rhythm</title>
+  <style>
+    :root {
+      --bg1: #1f252d;
+      --bg2: #2f3742;
+      --steel: #6e7c89;
+      --steel-dark: #47515c;
+      --warning-a: #f7d81c;
+      --warning-b: #1c1c1c;
+      --lane-gap: 10px;
+      --hit-zone-height: 110px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: "Segoe UI", Tahoma, sans-serif; background: #111; color: #e9eef2; }
+
+    body {
+      background:
+        linear-gradient(135deg, rgba(255,255,255,0.02) 25%, transparent 25%) -20px 0/40px 40px,
+        linear-gradient(225deg, rgba(255,255,255,0.02) 25%, transparent 25%) -20px 0/40px 40px,
+        linear-gradient(315deg, rgba(255,255,255,0.02) 25%, transparent 25%) 0 0/40px 40px,
+        linear-gradient(45deg, rgba(255,255,255,0.02) 25%, transparent 25%) 0 0/40px 40px,
+        linear-gradient(to bottom, var(--bg2), var(--bg1));
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      grid-template-rows: auto 1fr;
+      gap: 10px;
+      height: 100vh;
+      padding: 10px;
+    }
+
+    .topbar {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(80px, 1fr)) auto;
+      gap: 8px;
+      align-items: center;
+      background: linear-gradient(#3e4956, #27303a);
+      border: 2px solid #5b6774;
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: inset 0 0 12px rgba(0,0,0,0.35);
+    }
+
+    .stat {
+      background: rgba(0,0,0,0.22);
+      border: 1px solid #627183;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.9rem;
+      line-height: 1.25;
+    }
+
+    .stat b { color: #fff; font-size: 1rem; }
+    .controls-row { display: flex; gap: 6px; justify-content: flex-end; }
+
+    button {
+      border: 1px solid #91a3b6;
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-weight: 700;
+      color: #ecf2f9;
+      background: linear-gradient(#5f7387, #435364);
+      cursor: pointer;
+    }
+
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .game-wrap {
+      position: relative;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 2px solid #657688;
+      background: linear-gradient(to bottom, #2e3945, #1f2730 62%, #1a222a);
+      min-height: 380px;
+    }
+
+    .warning-strip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 14px;
+      background: repeating-linear-gradient(45deg, var(--warning-a) 0 14px, var(--warning-b) 14px 28px);
+      z-index: 4;
+      opacity: 0.95;
+    }
+
+    .warning-strip.top { top: 0; }
+    .warning-strip.bottom { bottom: calc(var(--hit-zone-height) - 12px); }
+
+    .lanes {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--lane-gap);
+      padding: 16px 12px 0;
+      pointer-events: none;
+    }
+
+    .lane {
+      position: relative;
+      border-left: 4px solid rgba(193, 211, 226, 0.5);
+      border-right: 4px solid rgba(104, 121, 137, 0.6);
+      background: linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(0,0,0,0.15));
+      border-radius: 6px;
+    }
+
+    .lane::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 100%;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.03) 0 26px, rgba(255,255,255,0.0) 26px 52px);
+    }
+
+    .hit-zone {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--hit-zone-height);
+      border-top: 4px solid #f8dd33;
+      background: linear-gradient(to bottom, rgba(255,227,59,0.07), rgba(0,0,0,0.45));
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .timing-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 56px;
+      border-top: 3px dashed #7ef0ff;
+      box-shadow: 0 0 10px rgba(126,240,255,0.8);
+    }
+
+    .conveyor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 18px;
+      height: 30px;
+      background:
+        repeating-linear-gradient(90deg, #202020 0 20px, #3e3e3e 20px 40px),
+        linear-gradient(#595959, #2f2f2f);
+      border-top: 2px solid #9c9c9c;
+      border-bottom: 2px solid #161616;
+      animation: conveyorMove 0.5s linear infinite;
+      z-index: 3;
+    }
+
+    .conveyor.paused { animation-play-state: paused; }
+
+    @keyframes conveyorMove {
+      from { background-position: 0 0, 0 0; }
+      to { background-position: 40px 0, 0 0; }
+    }
+
+    .part {
+      position: absolute;
+      width: calc((100% - 24px - (var(--lane-gap) * 2)) / 3 - 8px);
+      max-width: 220px;
+      left: 0;
+      transform: translateX(-50%);
+      border: 2px solid #a5b4c3;
+      border-radius: 8px;
+      padding: 8px;
+      color: #fff;
+      font-weight: 700;
+      text-shadow: 0 1px 1px rgba(0,0,0,0.6);
+      background: linear-gradient(#5f6d7c, #465463);
+      box-shadow: 0 5px 10px rgba(0,0,0,0.35);
+      pointer-events: auto;
+      cursor: pointer;
+      z-index: 2;
+      user-select: none;
+    }
+
+    .part small { display: block; opacity: 0.9; font-weight: 500; font-size: 0.74rem; }
+
+    .side {
+      border: 2px solid #657688;
+      border-radius: 12px;
+      background: linear-gradient(#2d3741, #1f2730);
+      padding: 10px;
+      overflow: auto;
+    }
+
+    .machine-box {
+      margin: 6px auto 14px;
+      width: 160px;
+      height: 220px;
+      border-radius: 16px;
+      border: 4px solid #92a5b7;
+      background: linear-gradient(#c8d5df, #a8b7c4);
+      position: relative;
+      box-shadow: inset 0 0 14px rgba(0,0,0,0.25);
+    }
+
+    .machine-box::before {
+      content: "";
+      position: absolute;
+      top: 22px;
+      left: 50%;
+      width: 85px;
+      height: 85px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      border: 7px solid #4f6070;
+      background: radial-gradient(circle at 30% 30%, #d9ecff, #768a9c);
+    }
+
+    .machine-box::after {
+      content: "WFR-9000";
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #2f3942;
+      font-weight: 800;
+    }
+
+    .checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .checklist li {
+      border: 1px solid #6f8192;
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: rgba(0,0,0,0.2);
+    }
+    .checklist li.installed {
+      color: #9cf3ac;
+      border-color: #57c06a;
+      background: rgba(54, 137, 70, 0.25);
+      text-decoration: line-through;
+    }
+
+    .floating, .toast {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-weight: 900;
+      z-index: 7;
+      pointer-events: none;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    }
+
+    .floating { font-size: 1.8rem; animation: floatUp 0.55s ease-out forwards; }
+    .toast { bottom: 120px; color: #ff6161; font-size: 1.1rem; animation: fadeToast 1.1s ease-out forwards; }
+
+    @keyframes floatUp {
+      from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      to { opacity: 0; transform: translate(-50%, -40px) scale(1.1); }
+    }
+
+    @keyframes fadeToast {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+
+    .start-screen, .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .start-screen {
+      background: radial-gradient(circle at top, rgba(83,99,115,0.92), rgba(22,28,34,0.96));
+    }
+
+    .card {
+      max-width: 620px;
+      background: rgba(7,12,16,0.75);
+      border: 2px solid #93a8bb;
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .difficulty-select { margin: 10px 0; display: flex; justify-content: center; gap: 10px; }
+    .difficulty-select label { padding: 6px 10px; border: 1px solid #8296aa; border-radius: 8px; background: rgba(255,255,255,0.06); }
+
+    .overlay {
+      background: rgba(140, 0, 0, 0.42);
+      animation: flashRed 0.42s linear infinite;
+      display: none;
+    }
+
+    .overlay.show { display: grid; }
+
+    @keyframes flashRed {
+      0%, 100% { background: rgba(130, 0, 0, 0.35); }
+      50% { background: rgba(220, 0, 0, 0.7); }
+    }
+
+    .wfr {
+      color: #fff;
+      font-size: clamp(2.2rem, 9vw, 5.2rem);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-shadow: 0 0 20px rgba(0,0,0,0.85);
+      margin-bottom: 16px;
+    }
+
+    .shake { animation: shake 0.3s linear 1; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(300px, 55vh) auto; }
+      .topbar { grid-template-columns: repeat(3, 1fr); }
+      .controls-row { grid-column: span 3; justify-content: center; }
+      .side { max-height: 250px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="stat">Skor<br><b id="score">0</b></div>
+      <div class="stat">Kombo<br><b id="combo">x1</b></div>
+      <div class="stat">Canlar<br><b id="lives">❤❤❤</b></div>
+      <div class="stat">Miss<br><b id="miss">0/3</b></div>
+      <div class="stat">Makine<br><b id="machines">0</b></div>
+      <div class="stat">Zorluk<br><b id="difficulty">1.00</b></div>
+      <div class="controls-row">
+        <button id="pauseBtn">Duraklat (P)</button>
+        <button id="muteBtn">Sessiz: Kapalı (M)</button>
+      </div>
+    </div>
+
+    <div class="game-wrap" id="gameWrap">
+      <div class="warning-strip top"></div>
+      <div class="warning-strip bottom"></div>
+      <div class="lanes" id="lanes">
+        <div class="lane"></div>
+        <div class="lane"></div>
+        <div class="lane"></div>
+      </div>
+      <div class="hit-zone">
+        <div class="timing-line" id="timingLine"></div>
+        <div class="conveyor" id="conveyor"></div>
+      </div>
+
+      <div class="start-screen" id="startScreen">
+        <div class="card">
+          <h1>🛠️ WFR Fabrika Ritim Hattı</h1>
+          <p>3 şerit: <b>Q</b>, <b>W</b>, <b>E</b> ile parçaları zaman çizgisinde yakala. Fareyle parçaya tıklamak da çalışır.</p>
+          <p>3 hata hakkın var. Kaçan parça 3 olunca hat durur ve <b>WFR HATASI</b> oluşur.</p>
+          <div class="difficulty-select">
+            <label><input type="radio" name="mode" value="normal" checked> Normal</label>
+            <label><input type="radio" name="mode" value="hard"> Hard</label>
+          </div>
+          <button id="startBtn">Üretimi Başlat</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="wfrOverlay">
+        <div>
+          <div class="wfr">WFR HATASI</div>
+          <button id="restartBtn">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <h3>Montaj Durumu</h3>
+      <div class="machine-box" id="machineBox"></div>
+      <ul class="checklist" id="checklist"></ul>
+      <hr>
+      <p><b>Kontroller:</b><br>Q / W / E: şerit vur<br>P: duraklat<br>M: ses aç/kapat</p>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      const PARTS = [
+        "Vida",
+        "Beton Ağırlık",
+        "Amortisör",
+        "Hortum",
+        "PCB",
+        "Kapak",
+        "Tambur"
+      ];
+
+      const partIcons = {
+        "Vida": "🔩", "Beton Ağırlık": "🧱", "Amortisör": "🛞", "Hortum": "🧪",
+        "PCB": "💻", "Kapak": "🚪", "Tambur": "🛢️"
+      };
+
+      const gameWrap = document.getElementById("gameWrap");
+      const lanesEl = document.getElementById("lanes");
+      const conveyor = document.getElementById("conveyor");
+      const timingLine = document.getElementById("timingLine");
+      const checklistEl = document.getElementById("checklist");
+
+      const scoreEl = document.getElementById("score");
+      const comboEl = document.getElementById("combo");
+      const livesEl = document.getElementById("lives");
+      const missEl = document.getElementById("miss");
+      const machinesEl = document.getElementById("machines");
+      const difficultyEl = document.getElementById("difficulty");
+
+      const startScreen = document.getElementById("startScreen");
+      const startBtn = document.getElementById("startBtn");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      const restartBtn = document.getElementById("restartBtn");
+      const overlay = document.getElementById("wfrOverlay");
+
+      const state = {
+        running: false,
+        paused: false,
+        gameOver: false,
+        muted: false,
+        difficultyMode: "normal",
+
+        score: 0,
+        combo: 0,
+        misses: 0,
+        machines: 0,
+        difficulty: 1,
+
+        elapsed: 0,
+        spawnTimer: 0,
+        partId: 0,
+        parts: [],
+        installed: new Set(),
+        lastTs: 0,
+        hitLineY: 0,
+
+        // tunables
+        baseSpeed: 210,
+        speedRamp: 22,
+        baseSpawnMs: 1200,
+        spawnRamp: 75,
+        minSpawnMs: 360,
+        hitWindow: 42,
+        perfectWindow: 12,
+        goodWindow: 24,
+      };
+
+      let audioCtx = null;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = AC ? new AC() : null;
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      }
+
+      function beep({ freq = 440, duration = 0.07, type = "sine", volume = 0.04, slide = null }) {
+        if (state.muted || !audioCtx) return;
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        if (slide) osc.frequency.linearRampToValueAtTime(slide, t + duration);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(volume, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.01);
+      }
+
+      function playHit(grade) {
+        if (grade === "PERFECT") {
+          beep({ freq: 760, duration: 0.09, type: "triangle", volume: 0.06, slide: 900 });
+        } else {
+          beep({ freq: 520, duration: 0.06, type: "square", volume: 0.035, slide: 650 });
+        }
+      }
+
+      function playMiss() {
+        beep({ freq: 170, duration: 0.14, type: "sawtooth", volume: 0.055, slide: 110 });
+      }
+
+      function playComplete() {
+        const notes = [520, 660, 780, 960];
+        notes.forEach((n, i) => setTimeout(() => beep({ freq: n, duration: 0.09, type: "triangle", volume: 0.05 }), i * 80));
+      }
+
+      function playAlarm() {
+        if (state.muted || !audioCtx) return;
+        const start = audioCtx.currentTime;
+        for (let i = 0; i < 8; i++) {
+          const t = start + i * 0.15;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(i % 2 === 0 ? 920 : 620, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.exponentialRampToValueAtTime(0.09, t + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 0.15);
+        }
+      }
+
+      function renderChecklist() {
+        checklistEl.innerHTML = "";
+        for (const p of PARTS) {
+          const li = document.createElement("li");
+          li.textContent = `${partIcons[p] || "⚙️"} ${p}`;
+          if (state.installed.has(p)) li.classList.add("installed");
+          checklistEl.appendChild(li);
+        }
+      }
+
+      function setModeFromUI() {
+        const mode = document.querySelector('input[name="mode"]:checked')?.value || "normal";
+        state.difficultyMode = mode;
+        if (mode === "hard") {
+          state.baseSpeed = 245;
+          state.baseSpawnMs = 1050;
+          state.spawnRamp = 85;
+          state.speedRamp = 26;
+          state.minSpawnMs = 300;
+        } else {
+          state.baseSpeed = 210;
+          state.baseSpawnMs = 1200;
+          state.spawnRamp = 75;
+          state.speedRamp = 22;
+          state.minSpawnMs = 360;
+        }
+      }
+
+      function resetGame() {
+        state.running = true;
+        state.paused = false;
+        state.gameOver = false;
+        state.score = 0;
+        state.combo = 0;
+        state.misses = 0;
+        state.machines = 0;
+        state.difficulty = 1;
+        state.elapsed = 0;
+        state.spawnTimer = 0;
+        state.partId = 0;
+        state.parts = [];
+        state.installed.clear();
+        state.lastTs = performance.now();
+
+        document.querySelectorAll(".part").forEach(n => n.remove());
+        overlay.classList.remove("show");
+        conveyor.classList.remove("paused");
+        renderChecklist();
+        updateHUD();
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = Math.floor(state.score);
+        comboEl.textContent = `x${Math.min(1 + state.combo, 8)}`;
+        const livesLeft = Math.max(0, 3 - state.misses);
+        livesEl.textContent = "❤".repeat(livesLeft) + "♡".repeat(3 - livesLeft);
+        missEl.textContent = `${state.misses}/3`;
+        machinesEl.textContent = String(state.machines);
+        difficultyEl.textContent = state.difficulty.toFixed(2);
+      }
+
+      function laneCenterX(laneIndex) {
+        const rect = gameWrap.getBoundingClientRect();
+        const leftPad = 12;
+        const innerWidth = rect.width - 24;
+        const laneW = (innerWidth - 2 * 10) / 3;
+        return leftPad + laneIndex * (laneW + 10) + laneW / 2;
+      }
+
+      function spawnPart() {
+        const available = PARTS.filter(p => !state.installed.has(p));
+        if (!available.length) return;
+
+        const name = available[Math.floor(Math.random() * available.length)];
+        const lane = Math.floor(Math.random() * 3);
+        const id = ++state.partId;
+
+        const div = document.createElement("div");
+        div.className = "part";
+        div.dataset.id = id;
+        div.dataset.lane = lane;
+        div.innerHTML = `${partIcons[name] || "⚙️"} ${name}<small>L${lane + 1}</small>`;
+        gameWrap.appendChild(div);
+
+        const p = { id, lane, y: -48, name, element: div, speed: state.baseSpeed + state.difficulty * state.speedRamp };
+        state.parts.push(p);
+        positionPart(p);
+
+        div.addEventListener("click", () => {
+          if (!state.running || state.paused || state.gameOver) return;
+          attemptHitByObject(p);
+        });
+      }
+
+      function positionPart(p) {
+        p.element.style.left = `${laneCenterX(p.lane)}px`;
+        p.element.style.top = `${p.y}px`;
+      }
+
+      function removePart(p) {
+        p.element.remove();
+        state.parts = state.parts.filter(x => x.id !== p.id);
+      }
+
+      function getCurrentSpawnInterval() {
+        const dynamic = state.baseSpawnMs - state.difficulty * state.spawnRamp;
+        return Math.max(state.minSpawnMs, dynamic);
+      }
+
+      function registerMiss(partName) {
+        state.misses += 1;
+        state.combo = 0;
+        playMiss();
+        makeToast(`Kaçırdın: ${partName}`);
+        gameWrap.classList.remove("shake");
+        void gameWrap.offsetWidth;
+        gameWrap.classList.add("shake");
+
+        if (state.misses >= 3) {
+          triggerWFR();
+        }
+      }
+
+      function makeToast(text) {
+        const t = document.createElement("div");
+        t.className = "toast";
+        t.textContent = text;
+        gameWrap.appendChild(t);
+        setTimeout(() => t.remove(), 1100);
+      }
+
+      function floatingText(text, lane, color = "#fff") {
+        const f = document.createElement("div");
+        f.className = "floating";
+        f.textContent = text;
+        f.style.color = color;
+        f.style.left = `${laneCenterX(lane)}px`;
+        f.style.bottom = "140px";
+        gameWrap.appendChild(f);
+        setTimeout(() => f.remove(), 560);
+      }
+
+      function gradeFromDistance(dist) {
+        if (dist <= state.perfectWindow) return { grade: "PERFECT", points: 100, color: "#96f7ff" };
+        if (dist <= state.goodWindow) return { grade: "GOOD", points: 70, color: "#8ef598" };
+        return { grade: "OK", points: 40, color: "#ffd96d" };
+      }
+
+      function attemptHitLane(lane) {
+        const candidates = state.parts.filter(p => p.lane === lane);
+        if (!candidates.length) return;
+
+        let best = null;
+        let bestDist = Infinity;
+        for (const p of candidates) {
+          const dist = Math.abs(p.y - state.hitLineY);
+          if (dist <= state.hitWindow && dist < bestDist) {
+            best = p;
+            bestDist = dist;
+          }
+        }
+        if (!best) return;
+
+        handleSuccessfulHit(best, bestDist);
+      }
+
+      function attemptHitByObject(partObj) {
+        const p = state.parts.find(x => x.id === partObj.id);
+        if (!p) return;
+        const dist = Math.abs(p.y - state.hitLineY);
+        if (dist > state.hitWindow) return;
+        handleSuccessfulHit(p, dist);
+      }
+
+      function handleSuccessfulHit(p, dist) {
+        const g = gradeFromDistance(dist);
+        const multiplier = Math.min(1 + state.combo, 8);
+        state.score += g.points * multiplier;
+        state.combo += 1;
+        state.installed.add(p.name);
+
+        playHit(g.grade);
+        floatingText(g.grade, p.lane, g.color);
+        removePart(p);
+
+        // Remove duplicates that could have been spawned before install lock.
+        for (const other of [...state.parts]) {
+          if (other.name === p.name) removePart(other);
+        }
+
+        if (state.installed.size === PARTS.length) {
+          state.machines += 1;
+          state.difficulty += 0.23;
+          playComplete();
+          floatingText("MAKİNE TAMAMLANDI!", 1, "#9ef9bf");
+          state.installed.clear();
+        }
+
+        renderChecklist();
+        updateHUD();
+      }
+
+      function triggerWFR() {
+        state.gameOver = true;
+        state.running = false;
+        state.paused = false;
+        conveyor.classList.add("paused");
+        overlay.classList.add("show");
+        playAlarm();
+        updateHUD();
+      }
+
+      function update(dt) {
+        state.elapsed += dt;
+        state.difficulty += dt * 0.03;
+
+        state.spawnTimer += dt * 1000;
+        const spawnEvery = getCurrentSpawnInterval();
+        if (state.spawnTimer >= spawnEvery) {
+          state.spawnTimer -= spawnEvery;
+          spawnPart();
+        }
+
+        const missLimitY = state.hitLineY + state.hitWindow + 16;
+        for (const p of [...state.parts]) {
+          p.y += p.speed * dt;
+          positionPart(p);
+          if (p.y > missLimitY) {
+            removePart(p);
+            registerMiss(p.name);
+            if (state.gameOver) return;
+          }
+        }
+      }
+
+      function frame(ts) {
+        const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+        state.lastTs = ts;
+
+        const lineRect = timingLine.getBoundingClientRect();
+        const wrapRect = gameWrap.getBoundingClientRect();
+        state.hitLineY = lineRect.top - wrapRect.top;
+
+        if (state.running && !state.paused && !state.gameOver) {
+          conveyor.classList.remove("paused");
+          update(dt);
+          updateHUD();
+        } else {
+          conveyor.classList.add("paused");
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      function togglePause() {
+        if (!state.running || state.gameOver) return;
+        state.paused = !state.paused;
+        pauseBtn.textContent = state.paused ? "Devam (P)" : "Duraklat (P)";
+      }
+
+      function toggleMute() {
+        state.muted = !state.muted;
+        muteBtn.textContent = `Sessiz: ${state.muted ? "Açık" : "Kapalı"} (M)`;
+      }
+
+      window.addEventListener("keydown", (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "q") { initAudio(); attemptHitLane(0); }
+        if (k === "w") { initAudio(); attemptHitLane(1); }
+        if (k === "e") { initAudio(); attemptHitLane(2); }
+        if (k === "p") togglePause();
+        if (k === "m") toggleMute();
+      });
+
+      pauseBtn.addEventListener("click", togglePause);
+      muteBtn.addEventListener("click", toggleMute);
+
+      startBtn.addEventListener("click", () => {
+        initAudio();
+        setModeFromUI();
+        startScreen.style.display = "none";
+        resetGame();
+      });
+
+      restartBtn.addEventListener("click", () => {
+        initAudio();
+        setModeFromUI();
+        resetGame();
+      });
+
+      renderChecklist();
+      requestAnimationFrame((ts) => { state.lastTs = ts; requestAnimationFrame(frame); });
+    })();
+  </script>
+</body>
+</html>
